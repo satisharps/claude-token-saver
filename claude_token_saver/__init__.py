@@ -20,13 +20,15 @@ Quick start
 from .client import TokenSaverClient
 from .compressor import PromptCompressor
 from .context_manager import ContextManager
-from .utils import count_tokens, estimate_savings
+from .utils import count_tokens, estimate_savings, SavingsTracker, CallSavings
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 __all__ = [
     "TokenSaverClient",
     "PromptCompressor",
     "ContextManager",
+    "SavingsTracker",
+    "CallSavings",
     "count_tokens",
     "estimate_savings",
 ]

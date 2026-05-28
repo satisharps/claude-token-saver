@@ -50,7 +50,7 @@ import anthropic
 
 from .compressor import PromptCompressor
 from .context_manager import ContextManager
-from .utils import brevity_instruction
+from .utils import brevity_instruction, CallSavings, SavingsTracker, count_tokens
 
 
 class TokenSaverClient:
@@ -120,6 +120,7 @@ class TokenSaverClient:
             if max_history_tokens > 0
             else None
         )
+        self.tracker = SavingsTracker()
 
     # ------------------------------------------------------------------
     # Single-turn convenience
@@ -170,14 +171,29 @@ class TokenSaverClient:
         system: Optional[str] = None,
         **kwargs: Any,
     ) -> anthropic.types.Message:
-        # 1. Compress user messages
+        # 1. Measure original token count before compression
+        def _msg_tokens(msgs: list[dict]) -> int:
+            total = 0
+            for m in msgs:
+                c = m.get("content", "")
+                if isinstance(c, str):
+                    total += count_tokens(c)
+                elif isinstance(c, list):
+                    total += sum(count_tokens(b.get("text", "")) for b in c if isinstance(b, dict))
+            return total
+
+        original_tokens = _msg_tokens(messages)
+
+        # 2. Compress user messages
         if self._compressor:
             messages = self._compressor.compress_messages(messages)
 
-        # 2. Build system prompt (brevity injection + caching)
+        compressed_tokens = _msg_tokens(messages)
+
+        # 3. Build system prompt (brevity injection + caching)
         system_param = self._build_system(system)
 
-        # 3. Assemble request kwargs
+        # 4. Assemble request kwargs
         req: dict[str, Any] = {
             "model": kwargs.pop("model", self.model),
             "max_tokens": kwargs.pop("max_tokens", self.max_tokens),
@@ -187,12 +203,24 @@ class TokenSaverClient:
         if system_param is not None:
             req["system"] = system_param
 
-        if self.verbose:
-            from .utils import count_tokens
-            approx = sum(count_tokens(m.get("content", "") if isinstance(m.get("content"), str) else "") for m in messages)
-            print(f"[TokenSaverClient] Sending ~{approx} input tokens")
+        response = self._raw_client.messages.create(**req)
 
-        return self._raw_client.messages.create(**req)
+        # 5. Record savings
+        usage = response.usage
+        cs = CallSavings(
+            original_input_tokens=original_tokens,
+            compressed_input_tokens=compressed_tokens,
+            cache_read_tokens=getattr(usage, "cache_read_input_tokens", 0) or 0,
+            cache_created_tokens=getattr(usage, "cache_creation_input_tokens", 0) or 0,
+            output_tokens=getattr(usage, "output_tokens", 0) or 0,
+        )
+        self.tracker.record(cs)
+
+        if self.verbose:
+            print(f"\n[TokenSaverClient] Call #{self.tracker.total_calls}")
+            print(cs.report())
+
+        return response
 
     # ------------------------------------------------------------------
     # Helpers
