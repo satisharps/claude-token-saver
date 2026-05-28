@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "claude-token-saver"
+version = "0.1.0"
+description = "A Python toolkit to reduce token consumption when using the Claude API"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+keywords = ["claude", "anthropic", "tokens", "prompt-compression", "llm"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+]
+dependencies = [
+    "anthropic>=0.25.0",
+    "tiktoken>=0.6.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "python-dotenv"]
+
+[project.urls]
+Homepage = "https://github.com/YOUR_USERNAME/claude-token-saver"
+Issues   = "https://github.com/YOUR_USERNAME/claude-token-saver/issues"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["claude_token_saver*"]
